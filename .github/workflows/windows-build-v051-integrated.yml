@@ -108,6 +108,7 @@ jobs:
           python tests_image_runtime.py
           python tests_llama_runtime.py
           python tests_chat_runtime.py
+          python tests_model_router.py
           if (!(Test-Path 'runtime/llama.cpp/cpu/llama-server.exe')) { throw 'Bundled CPU llama.cpp runtime is missing.' }
       - name: Build portable Windows app
         shell: pwsh
