@@ -38,7 +38,6 @@ jobs:
           python "$PWD/v05_patch/patch_monitor.py"
           python "$PWD/v05_patch/patch_chat_ui.py"
           Set-Content -Path "$source/VERSION.txt" -Value '0.5.4-jan-style-chat-ui'
-          Set-Content -Path "$source/VERSION.txt" -Value '0.5.4-jan-style-chat-ui'
           "APP_SOURCE=$source" | Out-File -FilePath $env:GITHUB_ENV -Append
       - uses: actions/setup-python@v5
         with:
@@ -122,5 +121,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Local-AI-Studio-v0.5.4-Jan-Style-Chat-Windows-x64
-          path: Local-AI-Studio-v0.5.2-Chat-Fix-Integrated-Windows-x64.zip
+          path: Local-AI-Studio-v0.5.4-Jan-Style-Chat-Windows-x64.zip
           if-no-files-found: error
