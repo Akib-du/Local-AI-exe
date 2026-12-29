@@ -1,0 +1,22 @@
+name: Export Local AI Studio source
+on:
+  push:
+    paths:
+      - '.github/workflows/export-source.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source archive
+        run: |
+          unzip -q Local_AI_Studio_0.4_Integrated_Source.zip -d extracted
+          find extracted -maxdepth 3 -type f | sort | head -100
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Local-AI-Studio-Source-Extracted
+          path: extracted/
+          if-no-files-found: error
