@@ -30,6 +30,7 @@ jobs:
 
           Copy-Item 'v05_patch/local_ai_studio/config.py' "$source/local_ai_studio/config.py" -Force
           Copy-Item 'v05_patch/local_ai_studio/services/text_engine.py' "$source/local_ai_studio/services/text_engine.py" -Force
+          Copy-Item 'v05_patch/local_ai_studio/services/comfyui_runtime.py' "$source/local_ai_studio/services/comfyui_runtime.py" -Force
           Copy-Item 'v05_patch/tests/tests_llama_runtime.py' "$source/tests_llama_runtime.py" -Force
           Copy-Item 'v05_patch/tests_chat_runtime.py' "$source/tests_chat_runtime.py" -Force
           $env:APP_SOURCE = $source
@@ -37,7 +38,8 @@ jobs:
           python "$PWD/v05_patch/patch_chat.py"
           python "$PWD/v05_patch/patch_monitor.py"
           python "$PWD/v05_patch/patch_chat_ui.py"
-          Set-Content -Path "$source/VERSION.txt" -Value '0.5.5-duckduckgo-web-search'
+          python "$PWD/v05_patch/patch_image_studio.py"
+          Set-Content -Path "$source/VERSION.txt" -Value '0.6.0-jan-comfyui'
           "APP_SOURCE=$source" | Out-File -FilePath $env:GITHUB_ENV -Append
       - uses: actions/setup-python@v5
         with:
@@ -47,7 +49,7 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r "$env:APP_SOURCE/requirements.txt" pyinstaller
+          python -m pip install -r "$env:APP_SOURCE/requirements.txt" pyinstaller py7zr
       - name: Download and bundle official llama.cpp Windows runtimes
         shell: pwsh
         run: |
@@ -109,7 +111,7 @@ jobs:
         shell: pwsh
         run: |
           Set-Location $env:APP_SOURCE
-          pyinstaller --clean --noconfirm --windowed --onedir --name "Local AI Studio" --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --hidden-import pypdf --hidden-import docx --hidden-import openpyxl --collect-submodules local_ai_studio run_app.py
+          pyinstaller --clean --noconfirm --windowed --onedir --name "Local AI Studio" --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --hidden-import pypdf --hidden-import docx --hidden-import openpyxl --collect-all py7zr --collect-submodules local_ai_studio run_app.py
           $app = Join-Path $env:APP_SOURCE 'dist/Local AI Studio'
           if (!(Test-Path "$app/Local AI Studio.exe")) { throw 'PyInstaller did not produce the application EXE.' }
           Copy-Item -Path (Join-Path $env:APP_SOURCE 'runtime/llama.cpp') -Destination (Join-Path $app 'runtime/llama.cpp') -Recurse -Force
@@ -117,11 +119,12 @@ jobs:
           Copy-Item "$env:APP_SOURCE/README.md" "$app/README.txt"
           Add-Content "$app/README.txt" ''
           Add-Content "$app/README.txt" 'llama.cpp is bundled under runtime/llama.cpp. CPU mode is the default; Vulkan mode requires a compatible Vulkan driver. Upstream: https://github.com/ggml-org/llama.cpp'
-          $package = Join-Path $env:GITHUB_WORKSPACE 'Local-AI-Studio-v0.5.5-DuckDuckGo-Web-Search-Windows-x64.zip'
+          Add-Content "$app/README.txt" 'ComfyUI Image Studio is integrated. On first use, it downloads the official AMD Windows portable ComfyUI runtime into the selected data directory. Image checkpoints are separate downloads and must be imported into Image Studio.'
+          $package = Join-Path $env:GITHUB_WORKSPACE 'Local-AI-Studio-v0.6.0-Jan-ComfyUI-Windows-x64.zip'
           Compress-Archive -Path "$app/*" -DestinationPath $package -Force
           if (!(Test-Path $package)) { throw 'Portable ZIP was not created.' }
       - uses: actions/upload-artifact@v4
         with:
-          name: Local-AI-Studio-v0.5.5-DuckDuckGo-Web-Search-Windows-x64
+          name: Local-AI-Studio-v0.6.0-Jan-ComfyUI-Windows-x64
           path: Local-AI-Studio-v0.5.5-DuckDuckGo-Web-Search-Windows-x64.zip
           if-no-files-found: error
