@@ -75,9 +75,14 @@ workspace_methods = r'''
                 pass
 
     def _jan_open_settings(self):
-        # Existing application settings remain available; expose the current configuration safely.
+        # Reuse the application's original Settings dialog instead of creating a second settings store.
         from PySide6.QtWidgets import QMessageBox
-        QMessageBox.information(self, "Settings", "Application settings are available in the existing Settings area. Model routing and storage controls are in Models and Image Studio.")
+        for name in ("open_settings", "show_settings", "settings_dialog", "edit_settings"):
+            callback = getattr(self, name, None)
+            if callable(callback):
+                callback()
+                return
+        QMessageBox.information(self, "Settings", "Use the existing Settings action in the main application. Model library and automatic routing are available under Models.")
 
     def open_model_hub(self):
         from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QListWidget, QFileDialog, QCheckBox, QMessageBox, QLineEdit, QFormLayout, QSpinBox
