@@ -29,6 +29,7 @@ methods = r'''
         row = QHBoxLayout()
         self.thinking_level = QComboBox()
         self.thinking_level.addItems(["Low", "Medium", "High", "Maximum"])
+        self.thinking_level.setToolTip("Controls response budget and effort metadata. Actual reasoning support depends on the selected GGUF model.")
         saved = str(self.cfg.get("thinking_level", "Medium")).title()
         self.thinking_level.setCurrentText(saved if saved in ["Low","Medium","High","Maximum"] else "Medium")
         self.thinking_level.currentTextChanged.connect(lambda v: self.cfg.update({"thinking_level": v.lower()}))
