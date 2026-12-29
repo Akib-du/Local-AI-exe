@@ -1,0 +1,57 @@
+name: Build Local AI Studio v0.5 Windows EXE (lean)
+on:
+  push:
+    paths:
+      - '.github/workflows/windows-build-v05-lean.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reassemble v0.5 source archive
+        shell: pwsh
+        run: |
+          $encoded = (Get-Content 'v05_archive_gz_b64.txt' -Raw).Trim() +
+                     (Get-Content 'v05_archive_gz_b64_part01.txt' -Raw).Trim() +
+                     (Get-Content 'v05_archive_gz_b64_part02.txt' -Raw).Trim()
+          [IO.File]::WriteAllBytes("$PWD/v05_source.tar.gz", [Convert]::FromBase64String($encoded))
+          New-Item -ItemType Directory -Force -Path "$PWD/v05_extracted" | Out-Null
+          tar -xzf "$PWD/v05_source.tar.gz" -C "$PWD/v05_extracted"
+          $source = Join-Path "$PWD/v05_extracted" 'Local_AI_Studio_v05'
+          if (!(Test-Path "$source/run_app.py")) { throw 'v0.5 source archive extraction failed.' }
+          "APP_SOURCE=$source" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Install build requirements
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r "$env:APP_SOURCE/requirements.txt" pyinstaller
+      - name: Validate source
+        shell: pwsh
+        run: |
+          Set-Location $env:APP_SOURCE
+          python -m compileall -q local_ai_studio run_app.py
+          python tests_router.py
+          python tests_local_store.py
+          python tests_image_runtime.py
+      - name: Package Windows EXE
+        shell: pwsh
+        run: |
+          Set-Location $env:APP_SOURCE
+          pyinstaller --clean --noconfirm --windowed --onedir --name "Local AI Studio" --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --hidden-import pypdf --hidden-import docx --hidden-import openpyxl --collect-submodules local_ai_studio run_app.py
+          $app = Join-Path $env:APP_SOURCE 'dist/Local AI Studio'
+          if (!(Test-Path "$app/Local AI Studio.exe")) { throw 'PyInstaller did not produce the expected EXE.' }
+          Copy-Item "$env:APP_SOURCE/README.md" "$app/README.txt"
+          Compress-Archive -Path "$app/*" -DestinationPath "$PWD/Local-AI-Studio-v0.5-Windows-x64.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Local-AI-Studio-v0.5-Windows-x64-Lean
+          path: Local-AI-Studio-v0.5-Windows-x64.zip
+          if-no-files-found: error
