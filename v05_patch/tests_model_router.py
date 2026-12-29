@@ -39,6 +39,10 @@ class ModelRouterTests(unittest.TestCase):
         result = ModelRouter.choose("Write a Python script", self.models, active_id="general", mode="manual")
         self.assertEqual(result["model"]["id"], "general")
 
+    def test_manual_image_model_override_is_respected(self):
+        result = ModelRouter.choose("Explain this code", self.models, active_id="comfyui_flux2_klein", mode="manual")
+        self.assertEqual(result["task"], "image")
+
     def test_attached_image_routes_to_vision(self):
         result = ModelRouter.choose("What is in this picture?", self.models, has_image=True)
         self.assertEqual(result["task"], "vision")
