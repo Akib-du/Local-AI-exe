@@ -36,12 +36,14 @@ class ModelRouter:
     def choose(prompt: str, models: list[dict[str, Any]], active_id: str = "",
                mode: str = "auto", has_image: bool = False) -> dict[str, Any]:
         task = ModelRouter.infer_task(prompt, has_image=has_image)
-        if task == "image":
-            return {"task": task, "model": None, "reason": "Image-generation intent detected; route to ComfyUI."}
         candidates = [m for m in models if isinstance(m, dict) and m.get("path") and Path(str(m["path"])).is_file()]
         if mode != "auto":
+            if str(active_id) == "comfyui_flux2_klein":
+                return {"task": "image", "model": None, "reason": "Manual override: FLUX.2 Klein via ComfyUI."}
             selected = next((m for m in candidates if str(m.get("id")) == str(active_id)), None)
-            return {"task": task, "model": selected, "reason": "Manual model selection."}
+            return {"task": "text", "model": selected, "reason": "Manual model selection overrides automatic routing."}
+        if task == "image":
+            return {"task": task, "model": None, "reason": "Image-generation intent detected; route to ComfyUI."}
         if not candidates:
             return {"task": task, "model": None, "reason": "No registered model profile; use the current default model."}
         capability = {"text": "text", "code": "code", "reasoning": "reasoning", "vision": "vision"}[task]
