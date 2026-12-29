@@ -29,6 +29,49 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r "$env:APP_SOURCE/requirements.txt" pyinstaller
+      - name: Ensure PyInstaller spec exists
+        shell: pwsh
+        run: |
+          Set-Location $env:APP_SOURCE
+          if (!(Test-Path 'LocalAIStudio.spec')) {
+            @'
+          # -*- mode: python ; coding: utf-8 -*-
+          from PyInstaller.utils.hooks import collect_submodules
+          a = Analysis(
+              ['run_app.py'],
+              pathex=['.'],
+              binaries=[],
+              datas=[],
+              hiddenimports=collect_submodules('local_ai_studio'),
+              hookspath=[],
+              hooksconfig={},
+              runtime_hooks=[],
+              excludes=[],
+              noarchive=False,
+          )
+          pyz = PYZ(a.pure)
+          exe = EXE(
+              pyz,
+              a.scripts,
+              [],
+              exclude_binaries=True,
+              name='Local AI Studio',
+              debug=False,
+              bootloader_ignore_signals=False,
+              strip=False,
+              upx=True,
+              console=False,
+          )
+          coll = COLLECT(
+              exe,
+              a.binaries,
+              a.datas,
+              strip=False,
+              upx=True,
+              name='Local AI Studio',
+          )
+          '@ | Set-Content -Path 'LocalAIStudio.spec' -Encoding utf8
+          }
       - name: Build Windows application
         shell: pwsh
         run: |
