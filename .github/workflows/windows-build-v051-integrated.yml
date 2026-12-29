@@ -31,9 +31,11 @@ jobs:
           Copy-Item 'v05_patch/local_ai_studio/config.py' "$source/local_ai_studio/config.py" -Force
           Copy-Item 'v05_patch/local_ai_studio/services/text_engine.py' "$source/local_ai_studio/services/text_engine.py" -Force
           Copy-Item 'v05_patch/tests/tests_llama_runtime.py' "$source/tests_llama_runtime.py" -Force
+          Copy-Item 'v05_patch/tests_chat_runtime.py' "$source/tests_chat_runtime.py" -Force
           $env:APP_SOURCE = $source
           & "$PWD/v05_patch/patch_main_window.ps1"
-          Set-Content -Path "$source/VERSION.txt" -Value '0.5.1-integrated-llama.cpp'
+          python "$PWD/v05_patch/patch_chat.py"
+          Set-Content -Path "$source/VERSION.txt" -Value '0.5.2-chat-fix-integrated-llama.cpp'
           "APP_SOURCE=$source" | Out-File -FilePath $env:GITHUB_ENV -Append
       - uses: actions/setup-python@v5
         with:
@@ -97,6 +99,7 @@ jobs:
           python tests_local_store.py
           python tests_image_runtime.py
           python tests_llama_runtime.py
+          python tests_chat_runtime.py
           if (!(Test-Path 'runtime/llama.cpp/cpu/llama-server.exe')) { throw 'Bundled CPU llama.cpp runtime is missing.' }
       - name: Build portable Windows app
         shell: pwsh
@@ -110,7 +113,7 @@ jobs:
           Copy-Item "$env:APP_SOURCE/README.md" "$app/README.txt"
           Add-Content "$app/README.txt" ''
           Add-Content "$app/README.txt" 'llama.cpp is bundled under runtime/llama.cpp. CPU mode is the default; Vulkan mode requires a compatible Vulkan driver. Upstream: https://github.com/ggml-org/llama.cpp'
-          $package = Join-Path $env:GITHUB_WORKSPACE 'Local-AI-Studio-v0.5.1-Integrated-Windows-x64.zip'
+          $package = Join-Path $env:GITHUB_WORKSPACE 'Local-AI-Studio-v0.5.2-Chat-Fix-Integrated-Windows-x64.zip'
           Compress-Archive -Path "$app/*" -DestinationPath $package -Force
           if (!(Test-Path $package)) { throw 'Portable ZIP was not created.' }
       - uses: actions/upload-artifact@v4
