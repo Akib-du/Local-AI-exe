@@ -128,6 +128,7 @@ methods = r'''
     def _retrieve_web_context(self, query):
         """Fetch and format real DuckDuckGo web results for the local model."""
         import re
+        import requests
         from html.parser import HTMLParser
         from urllib.parse import urljoin, urlparse, parse_qs, unquote
 
