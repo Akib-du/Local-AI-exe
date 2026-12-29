@@ -37,7 +37,7 @@ jobs:
           python "$PWD/v05_patch/patch_chat.py"
           python "$PWD/v05_patch/patch_monitor.py"
           python "$PWD/v05_patch/patch_chat_ui.py"
-          Set-Content -Path "$source/VERSION.txt" -Value '0.5.4-jan-style-chat-ui'
+          Set-Content -Path "$source/VERSION.txt" -Value '0.5.5-duckduckgo-web-search'
           "APP_SOURCE=$source" | Out-File -FilePath $env:GITHUB_ENV -Append
       - uses: actions/setup-python@v5
         with:
@@ -117,11 +117,11 @@ jobs:
           Copy-Item "$env:APP_SOURCE/README.md" "$app/README.txt"
           Add-Content "$app/README.txt" ''
           Add-Content "$app/README.txt" 'llama.cpp is bundled under runtime/llama.cpp. CPU mode is the default; Vulkan mode requires a compatible Vulkan driver. Upstream: https://github.com/ggml-org/llama.cpp'
-          $package = Join-Path $env:GITHUB_WORKSPACE 'Local-AI-Studio-v0.5.4-Jan-Style-Chat-Windows-x64.zip'
+          $package = Join-Path $env:GITHUB_WORKSPACE 'Local-AI-Studio-v0.5.5-DuckDuckGo-Web-Search-Windows-x64.zip'
           Compress-Archive -Path "$app/*" -DestinationPath $package -Force
           if (!(Test-Path $package)) { throw 'Portable ZIP was not created.' }
       - uses: actions/upload-artifact@v4
         with:
-          name: Local-AI-Studio-v0.5.4-Jan-Style-Chat-Windows-x64
-          path: Local-AI-Studio-v0.5.4-Jan-Style-Chat-Windows-x64.zip
+          name: Local-AI-Studio-v0.5.5-DuckDuckGo-Web-Search-Windows-x64
+          path: Local-AI-Studio-v0.5.5-DuckDuckGo-Web-Search-Windows-x64.zip
           if-no-files-found: error
