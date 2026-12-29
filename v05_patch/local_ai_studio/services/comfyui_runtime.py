@@ -132,6 +132,9 @@ class ComfyUIRuntime:
                     "--listen", "127.0.0.1", "--port", "8188", "--disable-auto-launch"]
             if force_cpu or self.backend == "cpu":
                 args.append("--cpu")
+            else:
+                # Shared-memory integrated GPUs benefit from ComfyUI's low-VRAM offload mode.
+                args.append("--lowvram")
             self.root.mkdir(parents=True, exist_ok=True)
             log_path = self.root / "comfyui-server.log"
             self.log_handle = log_path.open("a", encoding="utf-8", errors="replace")
@@ -207,6 +210,10 @@ class ComfyUIRuntime:
                         downloaded += len(chunk)
                         if progress and total:
                             progress(f"{destination.name} · {downloaded * 100 // total}%")
+            if total and downloaded != total:
+                raise RuntimeError(f"Incomplete download for {destination.name}: received {downloaded} of {total} bytes.")
+            if downloaded < 100_000_000:
+                raise RuntimeError(f"Downloaded file is unexpectedly small: {destination.name}.")
             partial.replace(destination)
         status = self.flux2_model_status()
         if not status["installed"]:
