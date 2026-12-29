@@ -112,6 +112,10 @@ class ImageStudioDialog(__import__("PySide6.QtWidgets", fromlist=["QDialog"]).QD
         controls = QGroupBox("Generate image")
         controls.setMinimumWidth(360)
         form = QFormLayout(controls)
+        self.generation_mode = QComboBox()
+        self.generation_mode.addItems(["FLUX.2 Klein 4B", "SD / SDXL checkpoint"])
+        self.generation_mode.currentIndexChanged.connect(self._mode_changed)
+        form.addRow("Image model", self.generation_mode)
         self.checkpoint = QComboBox()
         self.backend_box = QComboBox()
         self.backend_box.addItems(["AMD GPU (experimental)", "CPU only (fallback)"])
@@ -165,6 +169,9 @@ class ImageStudioDialog(__import__("PySide6.QtWidgets", fromlist=["QDialog"]).QD
         self.generate_btn.setMinimumHeight(42)
         self.generate_btn.clicked.connect(self.generate_image)
         form.addRow(self.generate_btn)
+        self.flux2_install_btn = QPushButton("Install FLUX.2 Klein 4B models · ~15 GB")
+        self.flux2_install_btn.clicked.connect(self.install_flux2_models)
+        form.addRow(self.flux2_install_btn)
         self.import_model_btn = QPushButton("Import checkpoint…")
         self.import_model_btn.clicked.connect(self.import_model)
         form.addRow(self.import_model_btn)
@@ -202,13 +209,31 @@ class ImageStudioDialog(__import__("PySide6.QtWidgets", fromlist=["QDialog"]).QD
         self.refresh_models()
         self._refresh_engine_status()
 
+    def _mode_changed(self, index):
+        flux_mode = index == 0
+        self.checkpoint.setEnabled(not flux_mode)
+        self.refresh_btn.setEnabled(not flux_mode)
+        self.import_model_btn.setEnabled(not flux_mode)
+        self.flux2_install_btn.setEnabled(flux_mode and not self._busy())
+        self.generate_btn.setText("Generate with FLUX.2 Klein" if flux_mode else "Generate image")
+        self._refresh_engine_status()
+
+    def install_flux2_models(self):
+        self._run_task(lambda progress: self.runtime.install_flux2_klein(progress),
+                       lambda _: (self.status.setText("FLUX.2 Klein 4B is ready."),
+                                  self._refresh_engine_status()))
+
     def _refresh_engine_status(self):
         installed = self.runtime.is_installed()
         running = self.runtime.is_running()
         self.engine_status.setText("ComfyUI · Running" if running else ("ComfyUI · Installed" if installed else "ComfyUI · Not installed"))
         self.install_btn.setEnabled(not installed and not self._busy())
         self.start_btn.setEnabled(installed and not running and not self._busy())
-        self.generate_btn.setEnabled(running and bool(self.checkpoint.count()) and not self._busy())
+        flux_mode = getattr(self, "generation_mode", None) is not None and self.generation_mode.currentIndex() == 0
+        flux_ready = self.runtime.flux2_model_status().get("installed", False) if installed else False
+        self.generate_btn.setEnabled(running and (flux_ready if flux_mode else bool(self.checkpoint.count())) and not self._busy())
+        if hasattr(self, "flux2_install_btn"):
+            self.flux2_install_btn.setEnabled(installed and flux_mode and not flux_ready and not self._busy())
 
     def _busy(self):
         return self._task is not None and self._task.isRunning()
@@ -290,6 +315,12 @@ class ImageStudioDialog(__import__("PySide6.QtWidgets", fromlist=["QDialog"]).QD
             seed = int(self.seed_box.text().strip() or "-1")
         except ValueError:
             QMessageBox.warning(self, "Image Studio", "Seed must be an integer, or -1 for random.")
+            return
+        if self.generation_mode.currentIndex() == 0:
+            args = dict(prompt=prompt, width=self.width_box.value(), height=self.height_box.value(),
+                        steps=min(self.steps_box.value(), 8), cfg=min(self.cfg_box.value(), 2.0), seed=seed)
+            self._run_task(lambda progress: self.runtime.generate_flux2_klein(progress=progress, **args),
+                           self._show_generated)
             return
         args = dict(prompt=prompt, checkpoint=self.checkpoint.currentText(),
                     negative=self.negative.toPlainText().strip(),
