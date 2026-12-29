@@ -175,7 +175,7 @@ class ImageStudioDialog(__import__("PySide6.QtWidgets", fromlist=["QDialog"]).QD
         self.import_model_btn = QPushButton("Import checkpoint…")
         self.import_model_btn.clicked.connect(self.import_model)
         form.addRow(self.import_model_btn)
-        self.models_hint = QLabel("Install a compatible SD / SDXL checkpoint to the models folder. Large model files are downloaded separately. FLUX.2 Klein requires its dedicated advanced workflow and model components.")
+        self.models_hint = QLabel("FLUX.2 Klein downloads about 15 GB of model files. It may exceed the practical memory budget of 16 GB systems with integrated graphics; low-VRAM mode is enabled, but successful inference depends on available shared memory. SD / SDXL checkpoints can also be imported separately.")
         self.models_hint.setWordWrap(True)
         self.models_hint.setObjectName("muted")
         form.addRow(self.models_hint)
