@@ -21,7 +21,7 @@ if "_install_jan_workspace" not in src:
 workspace_methods = r'''
     def _install_jan_workspace(self):
         from PySide6.QtCore import Qt
-        from PySide6.QtWidgets import QDockWidget, QWidget, QVBoxLayout, QPushButton, QLabel, QFrame
+        from PySide6.QtWidgets import QDockWidget, QWidget, QVBoxLayout, QPushButton, QLabel, QFrame, QListWidget
         dock = QDockWidget("Workspace", self)
         dock.setObjectName("janWorkspaceSidebar")
         dock.setFeatures(QDockWidget.NoDockWidgetFeatures)
@@ -52,10 +52,12 @@ workspace_methods = r'''
         history = QLabel("RECENT CHATS")
         history.setStyleSheet("font-size:10px;font-weight:700;color:#8c94a3;padding:8px 4px;")
         layout.addWidget(history)
-        self._jan_history_label = QLabel("Your conversations appear here")
-        self._jan_history_label.setWordWrap(True)
-        self._jan_history_label.setStyleSheet("color:#8c94a3;padding:4px;")
-        layout.addWidget(self._jan_history_label)
+        self._jan_history_list = QListWidget()
+        self._jan_history_list.setObjectName("janRecentChats")
+        self._jan_history_list.setMaximumHeight(300)
+        self._jan_history_list.itemActivated.connect(self._jan_load_history_item)
+        layout.addWidget(self._jan_history_list)
+        self._refresh_jan_history()
         layout.addStretch(1)
         nav("⚙  Settings", self._jan_open_settings, "settings")
         dock.setWidget(panel)
@@ -73,6 +75,86 @@ workspace_methods = r'''
                 self.chat_view.clear()
             except Exception:
                 pass
+        self._refresh_jan_history()
+
+    def _refresh_jan_history(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QListWidgetItem
+        listing = getattr(self, "_jan_history_list", None)
+        if listing is None:
+            return
+        listing.clear()
+        store = getattr(self, "store", None)
+        rows = None
+        for name in ("list_conversations", "get_conversations", "recent_conversations", "list_threads"):
+            callback = getattr(store, name, None)
+            if not callable(callback):
+                continue
+            try:
+                rows = callback(limit=20)
+            except TypeError:
+                try:
+                    rows = callback()
+                except Exception:
+                    rows = None
+            except Exception:
+                rows = None
+            if isinstance(rows, (list, tuple)):
+                break
+        if not rows:
+            listing.addItem("No saved conversations yet")
+            return
+        for row in rows:
+            try:
+                if isinstance(row, dict):
+                    cid = row.get("id", row.get("conversation_id", row.get("thread_id")))
+                    title = row.get("title", row.get("name", row.get("preview", "New chat")))
+                else:
+                    values = list(row) if not isinstance(row, str) else [row]
+                    cid = values[0] if values else None
+                    title = values[1] if len(values) > 1 else str(cid or "New chat")
+                if cid is None:
+                    continue
+                item = QListWidgetItem(str(title or "New chat")[:70])
+                item.setData(Qt.UserRole, cid)
+                listing.addItem(item)
+            except Exception:
+                continue
+        if listing.count() == 0:
+            listing.addItem("No saved conversations yet")
+
+    def _jan_load_history_item(self, item):
+        from PySide6.QtCore import Qt
+        cid = item.data(Qt.UserRole)
+        if cid is None:
+            return
+        store = getattr(self, "store", None)
+        rows = None
+        for name in ("get_messages", "load_messages", "messages_for_conversation", "list_messages"):
+            callback = getattr(store, name, None)
+            if not callable(callback):
+                continue
+            try:
+                rows = callback(cid)
+            except Exception:
+                rows = None
+            if isinstance(rows, (list, tuple)):
+                break
+        if rows is None:
+            return
+        self.conversation_id = cid
+        self.messages = []
+        self.chat_view.clear()
+        for row in rows:
+            try:
+                message = dict(row) if not isinstance(row, dict) else row
+                role = str(message.get("role", "user"))
+                content = str(message.get("content", message.get("text", "")))
+                self.messages.append({"role": role, "content": content})
+                self.append_message(role, content)
+            except Exception:
+                continue
+        self.statusBar().showMessage("Conversation loaded")
 
     def _jan_open_settings(self):
         # Reuse the application's original Settings dialog instead of creating a second settings store.
@@ -288,6 +370,11 @@ route_code = r'''
         if hasattr(self, "chat_thinking_label"):
             self.chat_thinking_label.setText(f"Auto model routing · {route.get('task')} · {route.get('reason', '')}")
 '''
+# Refresh the sidebar after a completed assistant turn.
+assistant_save = "self.store.save_message(self.conversation_id,'assistant',answer);"
+if "_refresh_jan_history()" not in src and assistant_save in src:
+    src = src.replace(assistant_save, assistant_save + "self._refresh_jan_history();", 1)
+
 if "route = ModelRouter.choose(" not in src:
     if send_anchor not in src:
         raise SystemExit("send_chat text anchor missing for automatic routing")
