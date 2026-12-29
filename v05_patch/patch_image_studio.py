@@ -132,11 +132,11 @@ class ImageStudioDialog(__import__("PySide6.QtWidgets", fromlist=["QDialog"]).QD
         self.width_box = QSpinBox()
         self.width_box.setRange(256, 1536)
         self.width_box.setSingleStep(64)
-        self.width_box.setValue(768)
+        self.width_box.setValue(512)
         self.height_box = QSpinBox()
         self.height_box.setRange(256, 1536)
         self.height_box.setSingleStep(64)
-        self.height_box.setValue(768)
+        self.height_box.setValue(512)
         size_row = QHBoxLayout()
         size_row.addWidget(self.width_box)
         size_row.addWidget(QLabel("×"))
@@ -332,6 +332,12 @@ class ImageStudioDialog(__import__("PySide6.QtWidgets", fromlist=["QDialog"]).QD
 '''
 if "class ImageStudioDialog(" not in src:
     src += "\n" + dialog + "\n"
+
+
+# Stop the child ComfyUI process cleanly when the desktop application exits.
+close_anchor = "    def closeEvent(self,event):"
+if close_anchor in src and "self._image_studio_dialog.runtime.stop()" not in src:
+    src = src.replace(close_anchor, close_anchor + "\n        try:\n            if getattr(self, '_image_studio_dialog', None) is not None:\n                self._image_studio_dialog.runtime.stop()\n        except Exception:\n            pass", 1)
 
 ui.write_text(src, encoding="utf-8")
 print("Added Image Studio launcher, ComfyUI controls, model import, workflow API generation and gallery preview.")
