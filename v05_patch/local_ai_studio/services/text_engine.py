@@ -62,9 +62,17 @@ def resolve_llama_server(cfg: dict) -> tuple[Path, str]:
     return bundled.resolve(), actual_backend
 
 
+def has_bundled_backend(backend: str, roots: list[Path] | None = None) -> bool:
+    name = "vulkan" if str(backend).lower() == "vulkan" else "cpu"
+    return any(
+        (root / "runtime" / "llama.cpp" / name / "llama-server.exe").is_file()
+        for root in (roots if roots is not None else _app_roots())
+    )
+
+
 def bundled_runtime_status() -> str:
-    cpu = find_bundled_server("cpu")
-    vulkan = find_bundled_server("vulkan")
+    cpu = has_bundled_backend("cpu")
+    vulkan = has_bundled_backend("vulkan")
     if cpu and vulkan:
         return "Integrated llama.cpp runtime: CPU and Vulkan builds included. No separate server download is required."
     if cpu:
