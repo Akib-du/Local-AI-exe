@@ -46,6 +46,7 @@ class ModelRouterTests(unittest.TestCase):
     def test_attached_image_routes_to_vision(self):
         result = ModelRouter.choose("What is in this picture?", self.models, has_image=True)
         self.assertEqual(result["task"], "vision")
+        self.assertIsNone(result["model"])
 
     def test_empty_library_falls_back(self):
         result = ModelRouter.choose("Hello", [])
