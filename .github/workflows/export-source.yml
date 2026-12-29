@@ -4,6 +4,10 @@ on:
     paths:
       - '.github/workflows/export-source.yml'
   workflow_dispatch:
+  push:
+    paths:
+      - 'README.md'
+      - '.github/workflows/export-source.yml'
 permissions:
   contents: read
 jobs:
