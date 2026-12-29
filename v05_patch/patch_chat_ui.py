@@ -209,13 +209,9 @@ ui.write_text(src, encoding="utf-8")
 engine = root / "local_ai_studio" / "services" / "text_engine.py"
 e = engine.read_text(encoding="utf-8-sig")
 if "self.last_usage = data.get" not in e:
-    marker = '        data = response.json()\n'
+    marker = '            data = response.json()\n'
     if marker not in e: raise SystemExit("TextEngine response JSON anchor missing")
-    e = e.replace(marker, marker + '        self.last_usage = data.get("usage") if isinstance(data, dict) else None\n', 1)
-if '"reasoning_effort"' not in e:
-    marker = '            "stream": False,\n'
-    if marker not in e: raise SystemExit("TextEngine payload anchor missing")
-    e = e.replace(marker, marker + '            "reasoning_effort": str(self.cfg.get("thinking_level", "medium")).lower(),\n', 1)
+    e = e.replace(marker, marker + '            self.last_usage = data.get("usage") if isinstance(data, dict) else None\n', 1)
 # Map the selected effort to a bounded generation budget; reasoning capability remains model-dependent.
 if "effort = str(self.cfg.get" not in e:
     marker = '        payload = {\n'
