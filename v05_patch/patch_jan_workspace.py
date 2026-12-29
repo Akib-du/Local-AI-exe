@@ -207,6 +207,7 @@ workspace_methods = r'''
         self.model_picker.addItem("Auto · Best model", "auto")
         for profile in self.cfg.get("models", []):
             self.model_picker.addItem(profile.get("name", "Local model"), profile.get("id"))
+        self.model_picker.addItem("ComfyUI · FLUX.2 Klein", "comfyui_flux2_klein")
         active = self.cfg.get("active_model_id", "auto")
         idx = self.model_picker.findData(active)
         self.model_picker.setCurrentIndex(max(0, idx))
