@@ -214,5 +214,12 @@ if '"reasoning_effort"' not in e:
     marker = '            "stream": False,\n'
     if marker not in e: raise SystemExit("TextEngine payload anchor missing")
     e = e.replace(marker, marker + '            "reasoning_effort": str(self.cfg.get("thinking_level", "medium")).lower(),\n', 1)
+# Map the selected effort to a bounded generation budget; reasoning capability remains model-dependent.
+if "effort = str(self.cfg.get" not in e:
+    marker = '        payload = {\n'
+    if marker not in e: raise SystemExit("TextEngine payload start missing for effort mapping")
+    e = e.replace(marker, '        effort = str(self.cfg.get("thinking_level", "medium")).lower()\n        budgets = {"low": 512, "medium": 1024, "high": 2048, "maximum": 3072}\n        temperatures = {"low": 0.5, "medium": 0.7, "high": 0.6, "maximum": 0.5}\n' + marker, 1)
+    e = e.replace('"temperature": 0.7,', '"temperature": temperatures.get(effort, 0.7),\n            "max_tokens": budgets.get(effort, 1024),', 1)
+
 engine.write_text(e, encoding="utf-8")
 print("Added Jan-style chat controls, file/image attachments, opt-in web retrieval, thinking-level metadata and usage reporting.")
