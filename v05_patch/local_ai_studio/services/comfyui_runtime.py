@@ -162,6 +162,120 @@ class ComfyUIRuntime:
         return sorted(p.name for p in folder.iterdir()
                       if p.is_file() and p.suffix.lower() in {".safetensors", ".ckpt", ".pt"})
 
+    FLUX2_FILES = {
+        "text_encoders/qwen_3_4b.safetensors": "https://huggingface.co/Comfy-Org/flux2-klein/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors",
+        "diffusion_models/flux-2-klein-4b.safetensors": "https://huggingface.co/Comfy-Org/flux2-klein/resolve/main/split_files/diffusion_models/flux-2-klein-4b.safetensors",
+        "vae/flux2-vae.safetensors": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors",
+    }
+
+    def flux2_model_status(self):
+        runtime = self._find_runtime()
+        if runtime is None:
+            return {"installed": False, "files": []}
+        models = runtime / "ComfyUI" / "models"
+        present = []
+        for relative in self.FLUX2_FILES:
+            if (models / relative).is_file():
+                present.append(relative)
+        return {"installed": len(present) == len(self.FLUX2_FILES), "files": present,
+                "missing": [x for x in self.FLUX2_FILES if x not in present]}
+
+    def install_flux2_klein(self, progress: Callable[[str], None] | None = None):
+        runtime = self._find_runtime()
+        if runtime is None:
+            raise RuntimeError("Install the ComfyUI engine before installing FLUX.2 Klein.")
+        models = runtime / "ComfyUI" / "models"
+        models.mkdir(parents=True, exist_ok=True)
+        for relative, url in self.FLUX2_FILES.items():
+            destination = models / relative
+            if destination.is_file() and destination.stat().st_size > 100_000_000:
+                continue
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            partial = destination.with_suffix(destination.suffix + ".part")
+            if progress:
+                progress("Downloading " + destination.name + " from the official Comfy-Org Hugging Face repository…")
+            with requests.get(url, stream=True, timeout=(30, 180),
+                              headers={"User-Agent": "Local-AI-Studio/0.6"}) as response:
+                response.raise_for_status()
+                total = int(response.headers.get("content-length", 0))
+                downloaded = 0
+                with partial.open("wb") as output:
+                    for chunk in response.iter_content(4 * 1024 * 1024):
+                        if not chunk:
+                            continue
+                        output.write(chunk)
+                        downloaded += len(chunk)
+                        if progress and total:
+                            progress(f"{destination.name} · {downloaded * 100 // total}%")
+            partial.replace(destination)
+        status = self.flux2_model_status()
+        if not status["installed"]:
+            raise RuntimeError("FLUX.2 Klein model files are incomplete: " + ", ".join(status["missing"]))
+        if progress:
+            progress("FLUX.2 Klein 4B distilled model components are ready.")
+        return status
+
+    def generate_flux2_klein(self, prompt: str, width: int = 1024, height: int = 1024,
+                             steps: int = 4, cfg: float = 1.0, seed: int = -1,
+                             progress: Callable[[str], None] | None = None):
+        if not self.is_running():
+            self.start(progress=progress)
+        status = self.flux2_model_status()
+        if not status["installed"]:
+            raise RuntimeError("FLUX.2 Klein is not installed. Use Install FLUX.2 Klein first.")
+        seed = random.randint(0, 2**31 - 1) if int(seed) < 0 else int(seed)
+        workflow = {
+            "1": {"class_type": "UNETLoader", "inputs": {
+                "unet_name": "flux-2-klein-4b.safetensors", "weight_dtype": "default"}},
+            "2": {"class_type": "CLIPLoader", "inputs": {
+                "clip_name": "qwen_3_4b.safetensors", "type": "flux2", "device": "default"}},
+            "3": {"class_type": "VAELoader", "inputs": {"vae_name": "flux2-vae.safetensors"}},
+            "4": {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": ["2", 0]}},
+            "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["2", 0]}},
+            "6": {"class_type": "CFGGuider", "inputs": {
+                "cfg": float(cfg), "model": ["1", 0], "positive": ["4", 0], "negative": ["5", 0]}},
+            "7": {"class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}},
+            "8": {"class_type": "Flux2Scheduler", "inputs": {
+                "steps": int(steps), "width": int(width), "height": int(height)}},
+            "9": {"class_type": "EmptyFlux2LatentImage", "inputs": {
+                "width": int(width), "height": int(height), "batch_size": 1}},
+            "10": {"class_type": "RandomNoise", "inputs": {"noise_seed": seed}},
+            "11": {"class_type": "SamplerCustomAdvanced", "inputs": {
+                "noise": ["10", 0], "guider": ["6", 0], "sampler": ["7", 0],
+                "sigmas": ["8", 0], "latent_image": ["9", 0]}},
+            "12": {"class_type": "VAEDecode", "inputs": {"samples": ["11", 0], "vae": ["3", 0]}},
+            "13": {"class_type": "SaveImage", "inputs": {"filename_prefix": "LocalAIStudio_Flux2Klein", "images": ["12", 0]}},
+        }
+        client_id = str(uuid.uuid4())
+        response = requests.post(self.base_url + "/prompt",
+                                 json={"prompt": workflow, "client_id": client_id}, timeout=30)
+        response.raise_for_status()
+        prompt_id = response.json().get("prompt_id")
+        if not prompt_id:
+            raise RuntimeError("ComfyUI did not return a FLUX.2 Klein prompt ID.")
+        if progress:
+            progress("FLUX.2 Klein image queued…")
+        deadline = time.monotonic() + 1800
+        while time.monotonic() < deadline:
+            history_response = requests.get(self.base_url + "/history/" + prompt_id, timeout=10)
+            history_response.raise_for_status()
+            history = history_response.json().get(prompt_id, {})
+            if history.get("status", {}).get("status_str") == "error":
+                raise RuntimeError(json.dumps(history.get("status", {}), ensure_ascii=False))
+            images = history.get("outputs", {}).get("13", {}).get("images", [])
+            if images:
+                item = images[0]
+                image_response = requests.get(self.base_url + "/view", params=item, timeout=60)
+                image_response.raise_for_status()
+                suffix = Path(item.get("filename", "generated.png")).suffix or ".png"
+                destination = self.generated_dir / f"flux2_{time.strftime('%Y%m%d_%H%M%S')}_{prompt_id[:8]}{suffix}"
+                destination.write_bytes(image_response.content)
+                if progress:
+                    progress("FLUX.2 Klein image generated and saved.")
+                return str(destination)
+            time.sleep(1.5)
+        raise TimeoutError("FLUX.2 Klein generation timed out. Check the ComfyUI server log.")
+
     def generate(self, prompt: str, checkpoint: str, negative: str = "",
                  width: int = 768, height: int = 768, steps: int = 20,
                  cfg: float = 7.0, seed: int = -1,
