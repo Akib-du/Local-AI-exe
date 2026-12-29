@@ -29,9 +29,22 @@ def _app_roots() -> list[Path]:
     return result
 
 
-def has_bundled_backend(backend: str) -> bool:
+def find_bundled_server(backend: str = "cpu", roots=None):
+    names = ["cpu"] if str(backend).lower() != "vulkan" else ["vulkan", "cpu"]
+    for root in (roots if roots is not None else _app_roots()):
+        for name in names:
+            candidate = Path(root) / "runtime" / "llama.cpp" / name / "llama-server.exe"
+            if candidate.is_file():
+                return candidate
+    return None
+
+
+def has_bundled_backend(backend: str, roots=None) -> bool:
     name = "vulkan" if str(backend).lower() == "vulkan" else "cpu"
-    return any((p / "runtime" / "llama.cpp" / name / "llama-server.exe").is_file() for p in _app_roots())
+    return any(
+        (Path(p) / "runtime" / "llama.cpp" / name / "llama-server.exe").is_file()
+        for p in (roots if roots is not None else _app_roots())
+    )
 
 
 def bundled_runtime_status() -> str:
@@ -57,13 +70,7 @@ class TextEngine:
 
     @classmethod
     def find_bundled_server(cls, backend="cpu"):
-        names = ["cpu"] if str(backend).lower() != "vulkan" else ["vulkan", "cpu"]
-        for root in _app_roots():
-            for name in names:
-                p = root / "runtime" / "llama.cpp" / name / "llama-server.exe"
-                if p.is_file():
-                    return p
-        return None
+        return find_bundled_server(backend)
 
     def _resolve_server(self):
         configured = str(self.cfg.get("llama_server", "") or "").strip()
