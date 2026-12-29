@@ -49,7 +49,9 @@ jobs:
           $app = Join-Path $env:APP_SOURCE 'dist/Local AI Studio'
           if (!(Test-Path "$app/Local AI Studio.exe")) { throw 'PyInstaller did not produce the expected EXE.' }
           Copy-Item "$env:APP_SOURCE/README.md" "$app/README.txt"
-          Compress-Archive -Path "$app/*" -DestinationPath "$PWD/Local-AI-Studio-v0.5-Windows-x64.zip" -Force
+          $package = Join-Path $env:GITHUB_WORKSPACE 'Local-AI-Studio-v0.5-Windows-x64.zip'
+          Compress-Archive -Path "$app/*" -DestinationPath $package -Force
+          if (!(Test-Path $package)) { throw 'Portable package ZIP was not created.' }
       - uses: actions/upload-artifact@v4
         with:
           name: Local-AI-Studio-v0.5-Windows-x64-Lean
