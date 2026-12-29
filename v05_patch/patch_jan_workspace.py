@@ -372,7 +372,7 @@ route_code = r'''
 '''
 # Refresh the sidebar after a completed assistant turn.
 assistant_save = "self.store.save_message(self.conversation_id,'assistant',answer);"
-if "_refresh_jan_history()" not in src and assistant_save in src:
+if assistant_save in src and assistant_save + "self._refresh_jan_history();" not in src:
     src = src.replace(assistant_save, assistant_save + "self._refresh_jan_history();", 1)
 
 if "route = ModelRouter.choose(" not in src:
