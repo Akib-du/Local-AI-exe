@@ -32,6 +32,7 @@ jobs:
           Copy-Item 'v05_patch/local_ai_studio/services/text_engine.py' "$source/local_ai_studio/services/text_engine.py" -Force
           Copy-Item 'v05_patch/local_ai_studio/services/comfyui_runtime.py' "$source/local_ai_studio/services/comfyui_runtime.py" -Force
           Copy-Item 'v05_patch/local_ai_studio/services/model_router.py' "$source/local_ai_studio/services/model_router.py" -Force
+          Copy-Item 'v05_patch/tests_model_router.py' "$source/tests_model_router.py" -Force
           Copy-Item 'v05_patch/tests/tests_llama_runtime.py' "$source/tests_llama_runtime.py" -Force
           Copy-Item 'v05_patch/tests_chat_runtime.py' "$source/tests_chat_runtime.py" -Force
           $env:APP_SOURCE = $source
