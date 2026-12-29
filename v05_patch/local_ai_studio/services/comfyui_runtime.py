@@ -181,12 +181,11 @@ class ComfyUIRuntime:
             "4": {"class_type": "EmptyLatentImage", "inputs": {"width": int(width), "height": int(height), "batch_size": 1}},
             "5": {"class_type": "KSampler", "inputs": {
                 "seed": seed, "steps": int(steps), "cfg": float(cfg),
-                "sampler_name": "euler", "scheduler": "normal", " denoise": 1.0,
+                "sampler_name": "euler", "scheduler": "normal", "denoise": 1.0,
                 "model": ["1", 0], "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0]}},
             "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
             "7": {"class_type": "SaveImage", "inputs": {"filename_prefix": "LocalAIStudio", "images": ["6", 0]}},
         }
-        workflow["5"]["inputs"].pop(" denoise", None)
         client_id = str(uuid.uuid4())
         response = requests.post(self.base_url + "/prompt",
                                  json={"prompt": workflow, "client_id": client_id}, timeout=30)
