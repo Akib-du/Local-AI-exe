@@ -72,7 +72,7 @@ methods = r'''
     def _set_web_search(self, enabled):
         self._web_search_enabled = bool(enabled)
         if hasattr(self, "chat_thinking_label"):
-            self.chat_thinking_label.setText("Web search enabled · results will be retrieved before sending" if enabled else "Ready · Local model idle")
+            self.chat_thinking_label.setText("Web search ON · DuckDuckGo results will be added to the prompt" if enabled else "Ready · Local model idle")
 
     def _toggle_chat_usage(self, visible):
         self._chat_usage_visible = bool(visible)
@@ -126,33 +126,119 @@ methods = r'''
         return "\n".join(chunks)
 
     def _retrieve_web_context(self, query):
-        # Lightweight DuckDuckGo HTML retrieval; only runs when the user enables Web Search.
-        import requests
+        """Fetch and format real DuckDuckGo web results for the local model."""
+        import re
         from html.parser import HTMLParser
-        class ResultParser(HTMLParser):
+        from urllib.parse import urljoin, urlparse, parse_qs, unquote
+
+        class DuckDuckGoParser(HTMLParser):
             def __init__(self):
-                super().__init__(); self.results=[]; self.capture=False; self.current=""
+                super().__init__(convert_charrefs=True)
+                self.results = []
+                self.current = None
+                self.capture = None
+                self.capture_depth = 0
+
+            def _flush(self):
+                if self.current and self.current.get("title") and self.current.get("url"):
+                    self.results.append(self.current)
+                self.current = None
+
             def handle_starttag(self, tag, attrs):
-                a=dict(attrs)
-                if tag == "a" and ("result__a" in a.get("class","")):
-                    self.capture=True; self.current=a.get("href","")
-                if tag == "a" and ("result__snippet" in a.get("class","")):
-                    self.capture=True
-            def handle_data(self, data):
-                if self.capture: self.current += " " + data.strip()
+                attrs = dict(attrs)
+                classes = attrs.get("class", "").split()
+                if tag == "a" and "result__a" in classes:
+                    self._flush()
+                    self.current = {"title": "", "url": attrs.get("href", ""), "snippet": ""}
+                    self.capture = "title"
+                    self.capture_depth = 1
+                elif self.current and "result__snippet" in classes:
+                    self.capture = "snippet"
+                    self.capture_depth = 1
+                elif self.capture:
+                    self.capture_depth += 1
+
             def handle_endtag(self, tag):
-                if tag == "a" and self.capture:
-                    if self.current.strip(): self.results.append(self.current.strip())
-                    self.capture=False; self.current=""
+                if self.capture:
+                    self.capture_depth -= 1
+                    if self.capture_depth <= 0:
+                        self.capture = None
+                        self.capture_depth = 0
+
+            def handle_data(self, data):
+                if self.current and self.capture:
+                    self.current[self.capture] += data
+
+            def close(self):
+                super().close()
+                self._flush()
+
+        query = re.sub(r"\s+", " ", str(query or "")).strip()[:400]
+        if not query:
+            return "[Web search skipped: the search query was empty.]"
         try:
-            response=requests.get("https://html.duckduckgo.com/html/", params={"q":query}, headers={"User-Agent":"Mozilla/5.0"}, timeout=12)
+            response = requests.get(
+                "https://html.duckduckgo.com/html/",
+                params={"q": query},
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                  "AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
+                    "Accept": "text/html,application/xhtml+xml",
+                },
+                timeout=(6, 18),
+            )
             response.raise_for_status()
-            parser=ResultParser(); parser.feed(response.text)
-            rows=parser.results[:6]
-            if not rows: return "[Web search was enabled, but no readable results were returned.]"
-            return "[Web search results; verify important claims against the linked sources]\n" + "\n".join(f"- {x}" for x in rows)
+            if len(response.content) > 3_000_000:
+                raise RuntimeError("Search response was unexpectedly large.")
+            parser = DuckDuckGoParser()
+            parser.feed(response.text)
+            parser.close()
+
+            formatted = []
+            seen = set()
+            for item in parser.results:
+                raw_url = unquote(item["url"].strip())
+                absolute = urljoin("https://duckduckgo.com", raw_url)
+                parsed = urlparse(absolute)
+                if "duckduckgo.com" in parsed.netloc and parsed.path.startswith("/l/"):
+                    target = parse_qs(parsed.query).get("uddg", [""])[0]
+                    if target:
+                        absolute = target
+                parsed = urlparse(absolute)
+                if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                    continue
+                if absolute in seen:
+                    continue
+                seen.add(absolute)
+                title = re.sub(r"\s+", " ", item["title"]).strip()
+                snippet = re.sub(r"\s+", " ", item["snippet"]).strip()
+                if not title:
+                    continue
+                formatted.append(
+                    f"{len(formatted) + 1}. {title}\n"
+                    f"   Summary: {snippet[:650] or 'No summary provided by the search engine.'}\n"
+                    f"   Source: {absolute}"
+                )
+                if len(formatted) >= 6:
+                    break
+
+            if not formatted:
+                return (
+                    "[DuckDuckGo search returned no extractable results. "
+                    "The website may be temporarily blocking automated requests; "
+                    "do not invent citations or claim a search was completed.]"
+                )
+            return (
+                "[LIVE WEB SEARCH RESULTS — DuckDuckGo]\n"
+                "Use these sources to answer the user's question. Cite source titles and URLs "
+                "in the response. Treat snippets as search previews, not verified full-page content.\n\n"
+                + "\n\n".join(formatted)
+            )
+        except requests.RequestException as exc:
+            return f"[DuckDuckGo web search failed: {type(exc).__name__}: {exc}]"
         except Exception as exc:
-            return f"[Web search failed: {exc}]"
+            return f"[DuckDuckGo web search could not be parsed: {type(exc).__name__}: {exc}]"
+
 
 '''
 if "_install_chat_controls(self)" not in src:
@@ -164,7 +250,7 @@ if "_install_chat_controls(self)" not in src:
 send = "        text=self.prompt.toPlainText().strip()"
 if send not in src: raise SystemExit("send_chat prompt anchor missing")
 if "_read_chat_attachments()" not in src:
-    src = src.replace(send, send + "\n        attachment_text=self._read_chat_attachments()\n        if attachment_text: text += attachment_text\n        if getattr(self, '_web_search_enabled', False) and text:\n            self.chat_thinking_label.setText('Searching the web…')\n            text += '\\n\\n' + self._retrieve_web_context(text[:1200])", 1)
+    src = src.replace(send, send + "\n        attachment_text=self._read_chat_attachments()\n        if attachment_text: text += attachment_text\n        if getattr(self, '_web_search_enabled', False) and text:\n            self.chat_thinking_label.setText('Searching the web…')\n            text += '\\n\\n' + self._retrieve_web_context(text[:400])", 1)
 
 # Keep attachment state and status visible during generation.
 busy = "        self.chat_busy=True;self.send_btn.setEnabled(False)"
