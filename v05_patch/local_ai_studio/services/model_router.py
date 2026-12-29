@@ -46,6 +46,8 @@ class ModelRouter:
             return {"task": task, "model": None, "reason": "Image-generation intent detected; route to ComfyUI."}
         if not candidates:
             return {"task": task, "model": None, "reason": "No registered model profile; use the current default model."}
+        if task == "vision" and not any("vision" in {str(x).lower() for x in m.get("capabilities", [])} for m in candidates):
+            return {"task": task, "model": None, "reason": "No vision-capable GGUF model is registered. Add a vision model and its mmproj file in Model Hub."}
         capability = {"text": "text", "code": "code", "reasoning": "reasoning", "vision": "vision"}[task]
         ranked = []
         for index, model in enumerate(candidates):
