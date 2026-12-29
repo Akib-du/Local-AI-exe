@@ -80,12 +80,14 @@ methods = r'''
         self.usage_btn.setText("Usage ▾" if visible else "Usage ▸")
 
     def _chat_attachments_update(self):
+        from pathlib import Path
         names = [Path(p).name for p in getattr(self, "_chat_files", [])]
         if getattr(self, "current_image", None):
             names.append(Path(self.current_image).name)
         self.chat_attachment_label.setText("Attachments: " + (", ".join(names) if names else "None"))
 
     def _attach_chat_files(self):
+        from pathlib import Path
         from PySide6.QtWidgets import QFileDialog, QMessageBox
         paths, _ = QFileDialog.getOpenFileNames(self, "Attach files", "", "Documents (*.pdf *.docx *.txt *.md *.csv);;All files (*.*)")
         if not paths:
