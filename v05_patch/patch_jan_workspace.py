@@ -351,6 +351,10 @@ route_code = r'''
                 self._image_studio_dialog.status.setText("Install ComfyUI and FLUX.2 Klein models once; this prompt is ready.")
             return
         chosen = route.get("model")
+        if route.get("task") == "vision" and not chosen:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Vision model required", route.get("reason", "Register a vision-capable GGUF model."))
+            return
         if chosen:
             new_path = str(chosen.get("path", ""))
             if new_path and new_path != str(self.cfg.get("text_model_path", "")):
