@@ -257,6 +257,10 @@ route_code = r'''
             self.open_image_studio()
             self._image_studio_dialog.prompt.setPlainText(text)
             self.chat_thinking_label.setText("Image-generation intent detected · ComfyUI selected")
+            if self._image_studio_dialog.runtime.flux2_model_status().get("installed", False):
+                self._image_studio_dialog.generate_image()
+            else:
+                self._image_studio_dialog.status.setText("Install ComfyUI and FLUX.2 Klein models once; this prompt is ready.")
             return
         chosen = route.get("model")
         if chosen:
