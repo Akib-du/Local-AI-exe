@@ -55,7 +55,7 @@ workspace_methods = r'''
         self._jan_history_list = QListWidget()
         self._jan_history_list.setObjectName("janRecentChats")
         self._jan_history_list.setMaximumHeight(300)
-        self._jan_history_list.itemActivated.connect(self._jan_load_history_item)
+        self._jan_history_list.itemClicked.connect(self._jan_load_history_item)
         layout.addWidget(self._jan_history_list)
         self._refresh_jan_history()
         layout.addStretch(1)
