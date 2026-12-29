@@ -8,11 +8,11 @@ $content = $content.Replace($oldImport, $newImport)
 
 $oldRuntimeRow = @'
         self.llama_edit=QLineEdit(self.cfg.get('llama_server',''));b=QPushButton('Browse');b.clicked.connect(lambda:self.pick_file(self.llama_edit,'Executable (*.exe)'));r=QHBoxLayout();r.addWidget(self.llama_edit,1);r.addWidget(b);form.addRow('llama-server.exe',r)
-'@.TrimEnd("`r", "`n")
+'@.Trim([char]13, [char]10)
 $newRuntimeRow = @'
         self.llama_backend=QComboBox();self.llama_backend.addItem('CPU (recommended)', 'cpu');self.llama_backend.addItem('Vulkan (AMD GPU, experimental)', 'vulkan');self.llama_backend.setCurrentIndex(max(0,self.llama_backend.findData(self.cfg.get('llama_backend','cpu'))));form.addRow('Integrated llama.cpp',self.llama_backend)
         self.llama_runtime_info=QLabel(bundled_runtime_status());self.llama_runtime_info.setWordWrap(True);self.llama_runtime_info.setObjectName('muted');form.addRow('',self.llama_runtime_info)
-'@.TrimEnd("`r", "`n")
+'@.Trim([char]13, [char]10)
 if (-not $content.Contains($oldRuntimeRow)) { throw 'Could not locate llama-server Settings row in main_window.py' }
 $content = $content.Replace($oldRuntimeRow, $newRuntimeRow)
 
