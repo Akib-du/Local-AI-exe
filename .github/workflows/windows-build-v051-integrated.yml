@@ -47,7 +47,7 @@ jobs:
       - name: Download and bundle official llama.cpp Windows runtimes
         shell: pwsh
         run: |
-          $version = 'b13792'
+          $version = 'b13791'
           $runtimeRoot = Join-Path $env:APP_SOURCE 'runtime/llama.cpp'
           New-Item -ItemType Directory -Force -Path $runtimeRoot | Out-Null
 
