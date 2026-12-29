@@ -1,0 +1,120 @@
+name: Build Local AI Studio v0.5.1 with integrated llama.cpp
+on:
+  push:
+    paths:
+      - '.github/workflows/windows-build-v051-integrated.yml'
+      - 'v05_patch/**'
+      - 'v05_archive_gz_b64.txt'
+      - 'v05_archive_gz_b64_part01.txt'
+      - 'v05_archive_gz_b64_part02.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reassemble v0.5 source and apply integrated runtime patch
+        shell: pwsh
+        run: |
+          $encoded = (Get-Content 'v05_archive_gz_b64.txt' -Raw).Trim() +
+                     (Get-Content 'v05_archive_gz_b64_part01.txt' -Raw).Trim() +
+                     (Get-Content 'v05_archive_gz_b64_part02.txt' -Raw).Trim()
+          [IO.File]::WriteAllBytes("$PWD/v05_source.tar.gz", [Convert]::FromBase64String($encoded))
+          New-Item -ItemType Directory -Force -Path "$PWD/v05_extracted" | Out-Null
+          tar -xzf "$PWD/v05_source.tar.gz" -C "$PWD/v05_extracted"
+          $source = Join-Path "$PWD/v05_extracted" 'Local_AI_Studio_v05'
+          if (!(Test-Path "$source/run_app.py")) { throw 'v0.5 source archive extraction failed.' }
+
+          Copy-Item 'v05_patch/local_ai_studio/config.py' "$source/local_ai_studio/config.py" -Force
+          Copy-Item 'v05_patch/local_ai_studio/services/text_engine.py' "$source/local_ai_studio/services/text_engine.py" -Force
+          Copy-Item 'v05_patch/tests/tests_llama_runtime.py' "$source/tests_llama_runtime.py" -Force
+          $env:APP_SOURCE = $source
+          & "$PWD/v05_patch/patch_main_window.ps1"
+          Set-Content -Path "$source/VERSION.txt" -Value '0.5.1-integrated-llama.cpp'
+          "APP_SOURCE=$source" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Install build requirements
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r "$env:APP_SOURCE/requirements.txt" pyinstaller
+      - name: Download and bundle official llama.cpp Windows runtimes
+        shell: pwsh
+        run: |
+          $version = 'b13792'
+          $runtimeRoot = Join-Path $env:APP_SOURCE 'runtime/llama.cpp'
+          New-Item -ItemType Directory -Force -Path $runtimeRoot | Out-Null
+
+          $cpuAsset = "https://github.com/ggml-org/llama.cpp/releases/download/$version/llama-$version-bin-win-cpu-x64.zip"
+          $cpuZip = Join-Path $env:RUNNER_TEMP 'llama-cpu-x64.zip'
+          Invoke-WebRequest -Uri $cpuAsset -OutFile $cpuZip
+          $cpuExtract = Join-Path $env:RUNNER_TEMP 'llama-cpu-extract'
+          Expand-Archive -Path $cpuZip -DestinationPath $cpuExtract -Force
+          $cpuServer = Get-ChildItem -Path $cpuExtract -Filter 'llama-server.exe' -File -Recurse | Select-Object -First 1
+          if (!$cpuServer) { throw 'CPU llama-server.exe not found in official release archive.' }
+          $cpuDir = Join-Path $runtimeRoot 'cpu'
+          New-Item -ItemType Directory -Force -Path $cpuDir | Out-Null
+          Copy-Item -Path (Join-Path $cpuServer.Directory.FullName '*') -Destination $cpuDir -Recurse -Force
+          if (!(Test-Path (Join-Path $cpuDir 'llama-server.exe'))) { throw 'CPU runtime staging failed.' }
+
+          # Vulkan is optional: CPU mode remains available if the release asset or driver path is unavailable.
+          $vulkanAsset = "https://github.com/ggml-org/llama.cpp/releases/download/$version/llama-$version-bin-win-vulkan-x64.zip"
+          try {
+            $vulkanZip = Join-Path $env:RUNNER_TEMP 'llama-vulkan-x64.zip'
+            Invoke-WebRequest -Uri $vulkanAsset -OutFile $vulkanZip
+            $vulkanExtract = Join-Path $env:RUNNER_TEMP 'llama-vulkan-extract'
+            Expand-Archive -Path $vulkanZip -DestinationPath $vulkanExtract -Force
+            $vulkanServer = Get-ChildItem -Path $vulkanExtract -Filter 'llama-server.exe' -File -Recurse | Select-Object -First 1
+            if (!$vulkanServer) { throw 'Vulkan llama-server.exe not found.' }
+            $vulkanDir = Join-Path $runtimeRoot 'vulkan'
+            New-Item -ItemType Directory -Force -Path $vulkanDir | Out-Null
+            Copy-Item -Path (Join-Path $vulkanServer.Directory.FullName '*') -Destination $vulkanDir -Recurse -Force
+            if (!(Test-Path (Join-Path $vulkanDir 'llama-server.exe'))) { throw 'Vulkan runtime staging failed.' }
+            Write-Host 'Bundled CPU and Vulkan llama.cpp runtimes.'
+          } catch {
+            Write-Warning "Vulkan runtime could not be bundled: $($_.Exception.Message). CPU runtime remains included."
+          }
+
+          $license = Join-Path $runtimeRoot 'LICENSE'
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ggml-org/llama.cpp/$version/LICENSE" -OutFile $license
+          @(
+            "llama.cpp $version",
+            "Upstream: https://github.com/ggml-org/llama.cpp",
+            "CPU runtime is included; Vulkan runtime is included when its release asset is available."
+          ) | Set-Content -Path (Join-Path $runtimeRoot 'runtime-version.txt')
+      - name: Validate patched app and runtime files
+        shell: pwsh
+        run: |
+          Set-Location $env:APP_SOURCE
+          python -m compileall -q local_ai_studio run_app.py tests_llama_runtime.py
+          python tests_router.py
+          python tests_local_store.py
+          python tests_image_runtime.py
+          python tests_llama_runtime.py
+          if (!(Test-Path 'runtime/llama.cpp/cpu/llama-server.exe')) { throw 'Bundled CPU llama.cpp runtime is missing.' }
+      - name: Build portable Windows app
+        shell: pwsh
+        run: |
+          Set-Location $env:APP_SOURCE
+          pyinstaller --clean --noconfirm --windowed --onedir --name "Local AI Studio" --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --hidden-import pypdf --hidden-import docx --hidden-import openpyxl --collect-submodules local_ai_studio run_app.py
+          $app = Join-Path $env:APP_SOURCE 'dist/Local AI Studio'
+          if (!(Test-Path "$app/Local AI Studio.exe")) { throw 'PyInstaller did not produce the application EXE.' }
+          Copy-Item -Path (Join-Path $env:APP_SOURCE 'runtime/llama.cpp') -Destination (Join-Path $app 'runtime/llama.cpp') -Recurse -Force
+          if (!(Test-Path "$app/runtime/llama.cpp/cpu/llama-server.exe")) { throw 'Bundled llama.cpp was not copied into the application package.' }
+          Copy-Item "$env:APP_SOURCE/README.md" "$app/README.txt"
+          Add-Content "$app/README.txt" ''
+          Add-Content "$app/README.txt" 'llama.cpp is bundled under runtime/llama.cpp. CPU mode is the default; Vulkan mode requires a compatible Vulkan driver. Upstream: https://github.com/ggml-org/llama.cpp'
+          $package = Join-Path $env:GITHUB_WORKSPACE 'Local-AI-Studio-v0.5.1-Integrated-Windows-x64.zip'
+          Compress-Archive -Path "$app/*" -DestinationPath $package -Force
+          if (!(Test-Path $package)) { throw 'Portable ZIP was not created.' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Local-AI-Studio-v0.5.1-Integrated-Windows-x64
+          path: Local-AI-Studio-v0.5.1-Integrated-Windows-x64.zip
+          if-no-files-found: error
