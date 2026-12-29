@@ -166,12 +166,12 @@ if "_read_chat_attachments()" not in src:
 # Keep attachment state and status visible during generation.
 busy = "        self.chat_busy=True;self.send_btn.setEnabled(False)"
 if busy in src and "_chat_request_count += 1" not in src:
-    src = src.replace(busy, busy + "\n        self._chat_request_count += 1\n        self.chat_thinking_label.setText('Generating response… local inference in progress')", 1)
+    src = src.replace(busy, busy + "\n        self._chat_request_count += 1\n        self._last_prompt_for_usage = text\n        self.chat_thinking_label.setText('Generating response… local inference in progress')", 1)
 
 # Count API usage if TextEngine exposes it, otherwise label the estimate clearly.
 done = "        answer=str(answer or '').strip()"
 if done in src and "_update_chat_usage()" not in src:
-    src = src.replace(done, done + "\\n        self._last_answer_for_usage = answer\\n        self._update_chat_usage()", 1)
+    src = src.replace(done, done + "\n        self._last_answer_for_usage = answer\n        self._update_chat_usage()", 1)
 
 if "_update_chat_usage(self)" not in src:
     update_method = r'''
